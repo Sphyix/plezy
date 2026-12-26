@@ -4,6 +4,7 @@ import 'package:plezy/utils/formatters.dart';
 
 import '../../../media/media_item.dart';
 import '../../../i18n/strings.g.dart';
+import '../../../watch_call/watch_call_bridge.dart';
 import '../../../watch_together/widgets/watch_together_overlay.dart';
 import '../../../watch_together/providers/watch_together_provider.dart';
 import '../../app_bar_back_button.dart';
@@ -74,6 +75,9 @@ class VideoControlsHeader extends StatelessWidget {
               ),
             );
           },
+        ),
+        const ExcludeFocus(
+          child: WatchCallButton(color: Colors.white, padding: EdgeInsets.only(right: 8)),
         ),
         if (showClock)
           const Padding(

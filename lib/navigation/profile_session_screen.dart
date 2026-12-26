@@ -38,6 +38,7 @@ import '../services/settings_service.dart';
 import '../services/storage_service.dart';
 import '../services/system_shelf_service.dart';
 import '../utils/app_logger.dart';
+import '../watch_call/watch_call_bridge.dart';
 import '../watch_together/providers/watch_together_provider.dart';
 import '../watch_together/watch_together.dart' show WatchNoticeListener;
 import '../widgets/music/mini_player.dart';
@@ -313,6 +314,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                   );
                 },
               ),
+              watchCallProvider(),
               ChangeNotifierProvider(
                 create: (context) {
                   final provider = CompanionRemoteProvider();
@@ -435,6 +437,7 @@ class _ProfileSessionNavigatorState extends State<_ProfileSessionNavigator> {
                     onGenerateRoute: _onGenerateRoute,
                   ),
                   const Positioned.fill(child: MusicMiniPlayerOverlay()),
+                  const Positioned.fill(child: WatchCallOverlay()),
                 ],
               ),
             ),

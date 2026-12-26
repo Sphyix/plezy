@@ -42,6 +42,10 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>This app needs to connect to your media servers on your local network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Plezy uses the microphone for calls in a Watch Together room.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Plezy uses the camera for calls in a Watch Together room.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

@@ -16,6 +16,7 @@ import '../../widgets/app_menu.dart';
 import '../../widgets/dialog_action_button.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/loading_indicator_box.dart';
+import '../../watch_call/watch_call_bridge.dart';
 import '../../widgets/overlay_sheet.dart';
 import '../providers/watch_together_provider.dart';
 import '../services/recent_rooms_service.dart';
@@ -422,6 +423,7 @@ class _RoomView extends StatelessWidget {
       children: [
         const WatchReconnectingBanner(),
         const _RoomCard(child: WatchRoomHeader(autofocus: true)),
+        const WatchCallButton(padding: EdgeInsets.only(top: 12)),
         const _RoomCard(child: WatchMediaSection()),
         if (hasMedia) const _RoomCard(child: WatchOffsetSection()),
         _RoomCard(
