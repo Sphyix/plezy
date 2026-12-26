@@ -14,11 +14,12 @@ import 'package:watch_call/src/config.dart';
 import 'package:watch_call/src/peer_link.dart';
 
 import '../test/fakes.dart' show FakeServer;
+import 'engine_steps.dart';
 
 final lines = ValueNotifier<List<String>>([]);
 void log(String text) {
   stdout.writeln('CHECK $text');
-  lines.value = [...lines.value, text];
+  if (!text.startsWith('engine ')) lines.value = [...lines.value, text];
 }
 
 final instruction = ValueNotifier<String>('Press Start. Allow the microphone if macOS asks.');
@@ -63,8 +64,8 @@ Future<void> seconds(num s) => Future.delayed(Duration(milliseconds: (s * 1000).
 final sending = <RTCPeerConnection>[];
 
 /// What Anna's microphone sends, after echo cancellation: (energy, seconds).
-Future<(double, double)> heard() async {
-  for (final report in await sending.last.getStats()) {
+Future<(double, double)> heard(RTCPeerConnection connection) async {
+  for (final report in await connection.getStats()) {
     if (report.type == 'media-source' && report.values['kind'] == 'audio') {
       return (
         (report.values['totalAudioEnergy'] as num?)?.toDouble() ?? 0,
@@ -75,10 +76,11 @@ Future<(double, double)> heard() async {
   return (0.0, 0.0);
 }
 
-Future<String> levelDuring(num duration) async {
-  final (e0, t0) = await heard();
+Future<String> levelDuring(num duration, [RTCPeerConnection? on]) async {
+  final connection = on ?? sending.last;
+  final (e0, t0) = await heard(connection);
   await seconds(duration);
-  final (e1, t1) = await heard();
+  final (e1, t1) = await heard(connection);
   if (t1 <= t0) return 'no audio arrived';
   final mean = (e1 - e0) / (t1 - t0);
   return mean <= 0 ? 'silence' : '${(10 * math.log(mean) / ln10).toStringAsFixed(1)} dBFS';
@@ -164,7 +166,13 @@ Future<void> check() async {
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.environment['CHECK_AUTOSTART'] == '1') unawaited(check().then((_) => exit(0)));
+  logEngine(log);
+  final environment = Platform.environment;
+  if (environment['CHECK_STEPS'] case final steps?) {
+    unawaited(runSteps(steps, log, (connection, time) => levelDuring(time, connection)).then((_) => exit(0)));
+  } else if (environment['CHECK_AUTOSTART'] == '1') {
+    unawaited(check().then((_) => exit(0)));
+  }
   runApp(
     MaterialApp(
       theme: ThemeData.dark(),

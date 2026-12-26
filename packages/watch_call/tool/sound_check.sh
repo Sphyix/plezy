@@ -21,12 +21,13 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_webrtc: any
+  logger: any
   watch_call:
     path: $PACKAGE
 flutter:
   uses-material-design: true
 YAML
-cp "$PACKAGE/test/fakes.dart" lib/fakes.dart
+cp "$PACKAGE/test/fakes.dart" "$PACKAGE/tool/engine_steps.dart" lib/
 sed "s#'../test/fakes.dart'#'fakes.dart'#" "$PACKAGE/tool/sound_check.dart" > lib/main.dart
 
 plutil -replace NSMicrophoneUsageDescription -string "The sound check calls itself and measures the microphone." macos/Runner/Info.plist
