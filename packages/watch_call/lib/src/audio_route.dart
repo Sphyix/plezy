@@ -56,7 +56,7 @@ class AudioDevices {
 /// What a call uses, given the devices and the user's choices.
 @immutable
 class AudioRoute {
-  const AudioRoute({required this.headphones, this.microphone});
+  const AudioRoute({required this.headphones, this.microphone, this.output});
 
   factory AudioRoute.choose(
     AudioDevices devices, {
@@ -69,12 +69,16 @@ class AudioRoute {
       CallAudioMode.automatic => outputIsHeadphones(devices),
     },
     microphone: _microphone(devices, microphoneUid),
+    output: devices.output,
   );
 
   final bool headphones;
 
   /// Null leaves it to the system.
   final AudioDevice? microphone;
+
+  /// A new output needs the engine set up again, whatever it is.
+  final AudioDevice? output;
 
   static final _headphoneName = RegExp('head(phone|set)|earphone|ear ?buds|air ?pods', caseSensitive: false);
 
@@ -102,10 +106,13 @@ class AudioRoute {
 
   @override
   bool operator ==(Object other) =>
-      other is AudioRoute && other.headphones == headphones && other.microphone?.uid == microphone?.uid;
+      other is AudioRoute &&
+      other.headphones == headphones &&
+      other.microphone?.uid == microphone?.uid &&
+      other.output?.uid == output?.uid;
 
   @override
-  int get hashCode => Object.hash(headphones, microphone?.uid);
+  int get hashCode => Object.hash(headphones, microphone?.uid, output?.uid);
 }
 
 /// The system's audio devices and its voice processing.
@@ -117,9 +124,20 @@ abstract class CallAudio {
   /// Fires when a device comes or goes, or a default changes.
   Stream<void> get changes;
 
-  /// Must run before the microphone opens, or WebRTC turns the system's voice
-  /// processing on by itself and the movie drops in volume.
-  Future<void> setSystemVoiceProcessing(bool enabled);
+  /// Sets the audio engine up for [route], in a call or before one, with
+  /// [microphone] as the track being sent. False if the route's microphone
+  /// didn't open and the system's is used instead; throws if none did.
+  ///
+  /// Must finish before the track is sent, or WebRTC turns the system's voice
+  /// processing on by itself and the movie drops in volume. WebRTC then
+  /// starts the engine when it connects; [start] doesn't leave that to it.
+  Future<bool> open(AudioRoute route, MediaStreamTrack microphone, {bool start = false});
+
+  /// Whether the microphone is really being recorded.
+  Future<bool> isRunning();
+
+  /// Lets go of the microphone.
+  Future<void> close();
 
   /// What the audio engine actually runs with, for the log.
   Future<String?> describe();
@@ -137,11 +155,20 @@ class _MacCallAudio implements CallAudio {
   late final Stream<void> changes = _events.receiveBroadcastStream();
 
   @override
-  Future<void> setSystemVoiceProcessing(bool enabled) async {
-    // The audio engine exists only once WebRTC is initialized.
-    await WebRTC.initialize();
-    await _methods.invokeMethod<void>('setSystemVoiceProcessing', enabled);
-  }
+  Future<bool> isRunning() async => await _methods.invokeMethod<bool>('isRunning') ?? false;
+
+  @override
+  Future<bool> open(AudioRoute route, MediaStreamTrack microphone, {bool start = false}) async =>
+      await _methods.invokeMethod<bool>('open', {
+        'track': microphone.id,
+        'voiceProcessing': !route.headphones,
+        'microphone': route.microphone?.uid,
+        'start': start,
+      }) ??
+      true;
+
+  @override
+  Future<void> close() => _methods.invokeMethod<void>('close');
 
   @override
   Future<String?> describe() => _methods.invokeMethod<String>('describe');
@@ -158,7 +185,13 @@ class _PlainCallAudio implements CallAudio {
   Stream<void> get changes => const Stream.empty();
 
   @override
-  Future<void> setSystemVoiceProcessing(bool enabled) async {}
+  Future<bool> open(AudioRoute route, MediaStreamTrack microphone, {bool start = false}) async => true;
+
+  @override
+  Future<bool> isRunning() async => true;
+
+  @override
+  Future<void> close() async {}
 
   @override
   Future<String?> describe() async => null;

@@ -135,12 +135,17 @@ Future<void> check() async {
     player.kill();
 
     for (final mode in CallAudioMode.values) {
-      ben.setAudioMode(mode);
       anna.setAudioMode(mode);
       instruction.value = '${mode.name}: please stay quiet.';
       await seconds(4);
       log('--- ${mode.name}: mic ${anna.audioRoute?.microphone?.name}, headphones=${anna.audioRoute?.headphones}');
-      log('${mode.name} engine: ${await audio.describe()}');
+      final engine = await audio.describe() ?? '';
+      log('${mode.name} engine: $engine');
+      if (anna.error != null) log('FAILED: ${mode.name}: ${anna.error}');
+      if (!engine.contains('running=true')) {
+        log('FAILED: ${mode.name}: the audio engine is not running');
+        continue;
+      }
       log('${mode.name} quiet room: ${await levelDuring(3)}');
       player = await play(film);
       await seconds(3);

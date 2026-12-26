@@ -91,7 +91,7 @@ void main() {
     expect(ben.other.name, 'Anna');
     for (final person in [anna, ben]) {
       expect(person.connections, hasLength(1));
-      expect(person.connection.sent('audio'), same(person.media.microphones.single.$2.track));
+      expect(person.connection.sent('audio'), same(person.media.microphones.single.track));
       expect(person.connection.sent('video'), isNull);
       expect(person.connection.candidates, hasLength(1));
       expect((person.connection.configuration['iceServers'] as List).single['urls'], ['turn:turn.test']);
@@ -100,29 +100,78 @@ void main() {
     expect(anna.connection.offers + ben.connection.offers, 1);
   });
 
-  test('on AirPods the system’s voice processing is off before the Mac’s microphone opens', () async {
+  test('on AirPods the call opens the Mac’s microphone, without the system’s voice processing', () async {
     final anna = Person(server, 'Anna');
     await until(() => anna.controller.status == SignalingStatus.connected);
-    anna.media.beforeMicrophone = () async => expect(anna.audio.voiceProcessing, [false]);
+    anna.audio.beforeOpen = () async => expect(anna.controller.inCall, isFalse, reason: 'nothing is sent yet');
     await anna.controller.join();
     expect(anna.controller.error, isNull);
-    expect(anna.media.microphones.single.$1, 'mac-mic');
+    final (route, track) = anna.audio.opened.single;
+    expect(route.headphones, isTrue);
+    expect(route.microphone?.uid, 'mac-mic');
+    expect(track, same(anna.media.microphones.single.track));
   });
 
   test('taking the AirPods out moves the call to echo cancellation, muted still', () async {
     final (anna, _) = await inCall();
     anna.controller.setMic(false);
     anna.audio.change(onSpeakers);
-    await until(() => anna.media.microphones.length == 2, 'the microphone to reopen');
-    await until(() => anna.connection.sent('audio') == anna.media.microphones.last.$2.track);
-    expect(anna.audio.voiceProcessing, [false, true]);
-    expect((anna.media.microphones.first.$2.stream as FakeStream).disposed, isTrue);
-    expect(anna.media.microphones.last.$2.track.enabled, isFalse);
+    await until(() => anna.audio.opened.length == 2, 'the audio to switch');
+    expect([for (final (route, _) in anna.audio.opened) route.headphones], [true, false]);
+    final microphone = anna.media.microphones.single;
+    expect(anna.audio.opened.last.$2, same(microphone.track));
+    expect(anna.connection.sent('audio'), same(microphone.track));
+    expect(microphone.track.enabled, isFalse);
     expect(anna.connection.offers + anna.connection.restarts, lessThanOrEqualTo(1));
 
     anna.audio.change(onSpeakers); // Nothing the call uses changed.
     await Future<void>.delayed(const Duration(milliseconds: 900));
-    expect(anna.media.microphones, hasLength(2));
+    expect(anna.audio.opened, hasLength(2));
+  });
+
+  test('a failed switch says so, and the next one recovers', () async {
+    final (anna, _) = await inCall();
+    anna.audio.beforeOpen = () async => throw 'engine_failed';
+    anna.controller.setAudioMode(CallAudioMode.speakers);
+    await until(() => anna.controller.error != null, 'the failure to show');
+    expect(anna.controller.inCall, isTrue);
+    expect(anna.controller.audioRoute, isNull);
+
+    anna.audio.beforeOpen = null;
+    anna.audio.change(anna.audio.current);
+    await until(() => anna.controller.audioRoute != null, 'the audio to come back');
+    expect(anna.controller.audioRoute!.headphones, isFalse);
+    expect(anna.controller.error, isNull);
+  });
+
+  test('audio that didn’t start with the connection is started again', () async {
+    final anna = Person(server, 'Anna')..audio.running = false;
+    final ben = Person(server, 'Ben');
+    await until(() => [anna, ben].every((p) => p.controller.status == SignalingStatus.connected));
+    await anna.controller.join();
+    await ben.controller.join();
+    await until(() => anna.audio.running, 'the audio to start');
+    expect(anna.audio.opened, hasLength(2));
+    expect(ben.audio.opened, hasLength(1));
+  });
+
+  test('a microphone that doesn’t open is replaced by the system’s, and the user is told', () async {
+    final (anna, _) = await inCall();
+    anna.audio.opensChoice = false;
+    anna.controller.setMicrophone('pods-in');
+    await until(() => anna.controller.error != null, 'the message to show');
+    expect(anna.controller.error, contains('the system’s'));
+    expect(anna.controller.inCall, isTrue);
+  });
+
+  test('audio that doesn’t start leaves no call and no open microphone', () async {
+    final anna = Person(server, 'Anna');
+    await until(() => anna.controller.status == SignalingStatus.connected);
+    anna.audio.beforeOpen = () async => throw 'engine_failed';
+    await anna.controller.join();
+    expect(anna.controller.inCall, isFalse);
+    expect(anna.controller.error, isNotNull);
+    expect((anna.media.microphones.single.stream as FakeStream).disposed, isTrue);
   });
 
   test('the camera turns on and off without negotiating again', () async {
@@ -139,14 +188,15 @@ void main() {
   test('muting shows on the other side', () async {
     final (anna, ben) = await inCall();
     anna.controller.setMic(false);
-    expect(anna.media.microphones.single.$2.track.enabled, isFalse);
+    expect(anna.media.microphones.single.track.enabled, isFalse);
     await until(() => !ben.other.micOn);
   });
 
   test('hanging up releases everything, and doesn’t ring at who hung up', () async {
     final (anna, ben) = await inCall();
     await anna.controller.leave();
-    expect((anna.media.microphones.single.$2.stream as FakeStream).disposed, isTrue);
+    expect((anna.media.microphones.single.stream as FakeStream).disposed, isTrue);
+    expect(anna.audio.closed, 1);
     expect(anna.connection.closed, isTrue);
     expect(anna.controller.caller, isNull);
     await until(() => ben.controller.participants.isEmpty);
@@ -222,7 +272,7 @@ void main() {
     gate.complete();
     await joining;
     expect(anna.controller.inCall, isFalse);
-    expect((anna.media.microphones.single.$2.stream as FakeStream).disposed, isTrue);
+    expect((anna.media.microphones.single.stream as FakeStream).disposed, isTrue);
   });
 
   test('a wrong key is reported once instead of retried forever', () async {

@@ -1,7 +1,7 @@
 // Drives the audio engine step by step, for finding out why it stops. Silent:
 // it plays nothing, and only the level of the microphone is printed.
 //
-//   open -n --env CHECK_STEPS="vp=1,open=uid,measure,close,vp=0,open=uid,measure" …
+//   open -n --env CHECK_STEPS="open=speakers,measure,open=headphones,measure" …
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 // ignore: implementation_imports
 import 'package:flutter_webrtc/src/native_logs_listener.dart';
@@ -46,10 +46,10 @@ class _Lines extends LogOutput {
 
 /// A call from this process to itself with one microphone:
 ///
-/// * `vp=0` or `vp=1`: whether macOS's voice processing may run
-/// * `open=uid` (the microphone a call would pick), `open=default` or
-///   `open=none` (no choice made): opens the microphone and sends it
-/// * `detach`: stops sending; `close`: also closes the microphone
+/// * `open=speakers` or `open=headphones`: sets the audio up for that mode and
+///   sends the microphone. `open=headphones:usb` picks the first microphone
+///   whose name contains "usb"
+/// * `detach`: stops sending; `attach`: sends again; `close`: ends the audio
 /// * `hangup`: ends the connections, and the next `open` starts new ones
 /// * `wait=ms`, and `measure`
 Future<void> runSteps(String steps, Log log, Future<String> Function(RTCPeerConnection, num) level) async {
@@ -85,22 +85,26 @@ Future<void> runSteps(String steps, Log log, Future<String> Function(RTCPeerConn
     log('>>> $step');
     try {
       switch (name) {
-        case 'vp':
-          await audio.setSystemVoiceProcessing(value == '1');
         case 'open':
-          final uid = switch (value) {
-            'uid' => AudioRoute.choose(await audio.devices()).microphone?.uid,
-            'default' => 'default',
-            _ => null,
-          };
-          microphone = await const CallMedia().openMicrophone(uid);
+          final [mode, ...name] = value.split(':');
+          final devices = await audio.devices();
+          final uid = name.isEmpty
+              ? null
+              : devices.inputs.firstWhere((d) => d.name.toLowerCase().contains(name.first.toLowerCase())).uid;
+          final route = AudioRoute.choose(devices, mode: CallAudioMode.values.byName(mode), microphoneUid: uid);
+          final capture = microphone ??= await const CallMedia().openMicrophone();
+          log('opened as chosen: ${await audio.open(route, capture.track)} (${route.microphone?.name})');
           if (sender == null) await connect();
-          await line?.replaceTrack(microphone.track);
+          await line?.replaceTrack(capture.track);
         case 'detach':
           await line?.replaceTrack(null);
+        case 'attach':
+          await line?.replaceTrack(microphone?.track);
         case 'close':
+          await audio.close();
           await line?.replaceTrack(null);
           await microphone?.close();
+          microphone = null;
         case 'hangup':
           await sender?.close();
           await receiver?.close();
@@ -118,6 +122,7 @@ Future<void> runSteps(String steps, Log log, Future<String> Function(RTCPeerConn
       log('step failed: $error');
     }
   }
+  await audio.close();
   await microphone?.close();
   await sender?.close();
   await receiver?.close();

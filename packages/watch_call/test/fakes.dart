@@ -134,7 +134,7 @@ class FakeStream extends StrictFake implements MediaStream {
 }
 
 class FakeMedia implements CallMedia {
-  final microphones = <(String?, Capture)>[];
+  final microphones = <Capture>[];
   final cameras = <Capture>[];
   final volumes = <double>[];
 
@@ -145,11 +145,11 @@ class FakeMedia implements CallMedia {
   Future<MediaStream> createStream() async => FakeStream('stream');
 
   @override
-  Future<Capture> openMicrophone(String? deviceUid) async {
+  Future<Capture> openMicrophone() async {
     await beforeMicrophone?.call();
     final track = FakeTrack('mic-${microphones.length}', 'audio');
     final capture = Capture(FakeStream('mic-stream', [track]), track);
-    microphones.add((deviceUid, capture));
+    microphones.add(capture);
     return capture;
   }
 
@@ -169,7 +169,19 @@ class FakeAudio implements CallAudio {
   FakeAudio(this.current);
 
   AudioDevices current;
-  final voiceProcessing = <bool>[];
+
+  /// The routes opened, with the track each was opened for.
+  final opened = <(AudioRoute, MediaStreamTrack)>[];
+  int closed = 0;
+
+  /// Runs before the audio opens; throw to fail it.
+  Future<void> Function()? beforeOpen;
+
+  /// Whether the microphone asked for opens, rather than the system's.
+  bool opensChoice = true;
+
+  /// False for an engine WebRTC failed to start.
+  bool running = true;
   final _changes = StreamController<void>.broadcast();
 
   void change(AudioDevices devices) {
@@ -187,7 +199,18 @@ class FakeAudio implements CallAudio {
   Future<AudioDevices> devices() async => current;
 
   @override
-  Future<void> setSystemVoiceProcessing(bool enabled) async => voiceProcessing.add(enabled);
+  Future<bool> isRunning() async => running;
+
+  @override
+  Future<bool> open(AudioRoute route, MediaStreamTrack microphone, {bool start = false}) async {
+    await beforeOpen?.call();
+    if (start) running = true;
+    opened.add((route, microphone));
+    return opensChoice;
+  }
+
+  @override
+  Future<void> close() async => closed++;
 }
 
 /// Follows the WebRTC state machine closely enough to catch descriptions out

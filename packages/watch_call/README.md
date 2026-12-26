@@ -80,12 +80,29 @@ to low-quality sound. So:
 Plezy notices when the output changes and switches over during the call.
 Both the mode and the microphone can be set by hand in the call's settings.
 
+WebRTC's audio engine needs help with this, which `WatchCallPlugin.swift` gives:
+
+- Each change sets the engine up from nothing. WebRTC changes a running one, and
+  if macOS refuses halfway it goes on without sound or an error.
+- With macOS's call mode off, the engine records and plays through one device. A
+  microphone other than the system's is therefore joined with the output in a
+  private device that only Plezy sees. No system setting changes.
+- The engine sometimes goes back to the system's microphone by itself, so Plezy
+  checks which one is in use. If the chosen one won't open, the call uses the
+  system's and says so.
+
 ### Check on a real Mac
 
 `tool/sound_check.sh` builds a small app that calls itself, plays notes in place
 of a film and measures what the microphone sends in each mode. Run it once with
 AirPods and once on the speakers. In *speakers* mode "film playing" should be
-close to "quiet room". It needs no server, and no second person.
+close to "quiet room". It needs no server, and no second person. A line with
+`FAILED` means the audio didn't run, and the levels after it mean nothing.
+
+`tool/engine_steps.dart` switches modes and microphones without playing
+anything. On a MacBook's own speakers and microphone, switching both ways and
+hanging up in between works, and so does a joined virtual microphone. AirPods
+have not been tried.
 
 Then with Plezy itself. These depend on Apple's audio system and have not been tested yet. Start Plezy
 from a terminal to see the `watch_call:` lines, which say what the audio is doing.

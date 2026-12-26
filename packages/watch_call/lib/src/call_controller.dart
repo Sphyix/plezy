@@ -243,6 +243,7 @@ class CallController extends ChangeNotifier {
     }
     if (peer._link != null && peer._linkCall == '$mine/$theirs') return;
     _dropLink(peer);
+    var connected = false;
     late final PeerLink link;
     link = PeerLink(
       offerer: signaling.peerId.compareTo(peer.id) > 0,
@@ -252,6 +253,8 @@ class CallController extends ChangeNotifier {
       onChanged: () {
         if (!identical(peer._link, link)) return;
         if (link.remoteAudio case final audio?) unawaited(_media.setVolume(audio, _volume));
+        if (!connected && link.status == LinkStatus.connected) unawaited(_checkAudio());
+        connected = link.status == LinkStatus.connected;
         notifyListeners();
       },
       createPeerConnection: _createPeerConnection,
@@ -291,14 +294,26 @@ class CallController extends ChangeNotifier {
     notifyListeners();
     try {
       final stream = await _media.createStream();
-      final route = await _chooseRoute();
-      await _audio.setSystemVoiceProcessing(!route.headphones);
-      final microphone = await _media.openMicrophone(route.microphone?.uid);
-      if (generation != _generation) {
+      final microphone = await _media.openMicrophone();
+      Future<bool> over() async {
+        if (generation == _generation) return false;
         await microphone.close();
         await stream.dispose();
-        return;
+        return true;
       }
+
+      final route = await _chooseRoute();
+      if (await over()) return;
+      final bool asChosen;
+      try {
+        asChosen = await _audio.open(route, microphone.track);
+      } catch (_) {
+        await microphone.close();
+        await stream.dispose();
+        rethrow;
+      }
+      if (await over()) return;
+      if (!asChosen) _error = _otherMicrophone;
       _route = route;
       _local
         ..stream = stream
@@ -335,6 +350,8 @@ class CallController extends ChangeNotifier {
     // Hanging up on a call that goes on without this user isn't a new call.
     _dismissed.addAll([for (final peer in participants) ?peer.info.state.call]);
     _peers.values.forEach(_dropLink);
+    // Asked for before any await, so that it can't end a call joined next.
+    unawaited(_audio.close().catchError((Object error) => debugPrint('watch_call: could not stop the audio: $error')));
     final (microphone, camera, stream) = (_local.microphone, _local.camera, _local.stream);
     _local
       ..microphone = null
@@ -452,19 +469,13 @@ class CallController extends ChangeNotifier {
       final route = await _chooseRoute();
       if (generation != _generation) return;
       if (route == _route) return notifyListeners();
-      // The microphone reopens, since WebRTC picks its processing as it opens.
-      final old = _local.microphone;
-      _local.microphone = null;
-      _updateTracks();
-      await old?.close();
-      await _audio.setSystemVoiceProcessing(!route.headphones);
-      final microphone = await _media.openMicrophone(route.microphone?.uid);
-      if (generation != _generation) return await microphone.close();
-      microphone.track.enabled = _micOn;
-      _local.microphone = microphone;
+      final microphone = _local.microphone;
+      if (microphone == null) return;
+      final start = participants.any((peer) => peer.status == LinkStatus.connected);
+      final asChosen = await _audio.open(route, microphone.track, start: start);
+      if (generation != _generation) return;
       _route = route;
-      _error = null;
-      _updateTracks();
+      _error = asChosen ? null : _otherMicrophone;
       unawaited(_logAudio());
     } catch (error) {
       debugPrint('watch_call: could not switch the microphone: $error');
@@ -474,6 +485,23 @@ class CallController extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// WebRTC starts the engine once two people connect, and keeps quiet if that
+  /// fails: the call would go on with nobody hearing this user.
+  Future<void> _checkAudio() async {
+    final generation = _generation;
+    await Future<void>.delayed(const Duration(seconds: 1));
+    if (generation != _generation || !inCall) return;
+    try {
+      if (await _audio.isRunning()) return;
+    } catch (_) {}
+    if (generation != _generation) return;
+    debugPrint('watch_call: the audio engine is not running; starting it again');
+    _route = null;
+    _requestRoute();
+  }
+
+  static const _otherMicrophone = 'That microphone didn’t open, so the call uses the system’s.';
 
   Future<void> _logAudio() async {
     try {

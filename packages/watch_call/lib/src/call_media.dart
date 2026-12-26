@@ -25,9 +25,10 @@ class CallMedia {
   /// Holds no track: it names the audio and video as belonging together.
   Future<MediaStream> createStream() => createLocalMediaStream('watch-call');
 
-  Future<Capture> openMicrophone(String? deviceUid) async {
+  /// [CallAudio] chooses the device: WebRTC's own choice fails unseen.
+  Future<Capture> openMicrophone() async {
     final stream = await navigator.mediaDevices.getUserMedia({
-      'audio': {'deviceId': ?deviceUid, 'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
+      'audio': {'echoCancellation': true, 'noiseSuppression': true, 'autoGainControl': true},
       'video': false,
     });
     return Capture(stream, stream.getAudioTracks().first);

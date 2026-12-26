@@ -6,10 +6,12 @@ set -euo pipefail
 
 PACKAGE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLUTTER="${FLUTTER:-flutter}"
-APP="$PACKAGE/build/sound_check"
+# Outside the package: Flutter copies all of it into the app it builds.
+APP="$PACKAGE/../../build/watch_call_sound_check"
 
 mkdir -p "$APP"
 cd "$APP"
+APP="$PWD"
 [ -d macos ] || "$FLUTTER" create --platforms=macos --org local.watchcall --project-name sound_check . >/dev/null
 rm -rf test
 cat > pubspec.yaml <<YAML
