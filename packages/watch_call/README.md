@@ -82,7 +82,12 @@ Both the mode and the microphone can be set by hand in the call's settings.
 
 ### Check on a real Mac
 
-These depend on Apple's audio system and have not been tested yet. Start Plezy
+`tool/sound_check.sh` builds a small app that calls itself, plays notes in place
+of a film and measures what the microphone sends in each mode. Run it once with
+AirPods and once on the speakers. In *speakers* mode "film playing" should be
+close to "quiet room". It needs no server, and no second person.
+
+Then with Plezy itself. These depend on Apple's audio system and have not been tested yet. Start Plezy
 from a terminal to see the `watch_call:` lines, which say what the audio is doing.
 
 1. AirPods, film playing, start a call: the film's sound must not change, and
