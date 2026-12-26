@@ -1,0 +1,16 @@
+name = "watch-call"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Secrets, set with `npx wrangler secret put NAME`:
+#   ACCESS_KEY      the key the app is built with (WATCH_CALL_KEY)
+#   TURN_KEY_ID     Cloudflare dashboard > Realtime > TURN: the key's id
+#   TURN_API_TOKEN  and its API token. Without these two, calls get STUN only.

@@ -1,0 +1,115 @@
+# watch_call
+
+Voice and video calls for the people in a Watch Together room, inside Plezy.
+Built for two people on Macs; the room allows four.
+
+- The call goes straight between the two apps (WebRTC), encrypted. When their
+  networks don't allow that, it goes through Cloudflare's TURN relay, still
+  encrypted end to end.
+- A small Cloudflare Worker (`server/`) introduces the apps to each other. It
+  gets names and call state, never sound, video or the room code.
+- Everybody in the call needs a Plezy built with the same two settings (below).
+  Without them, calls are hidden and Plezy behaves as it always did.
+
+## Set up the server (once)
+
+You need a free Cloudflare account and Node.js.
+
+1. In the Cloudflare dashboard open **Realtime → TURN Server** and create a TURN
+   key. Keep its Key ID and API token. Cloudflare may ask for a payment card;
+   the first 1,000 GB each month are free.
+2. Deploy, then set the three secrets. Each command asks for its value:
+
+   ```sh
+   cd packages/watch_call/server
+   npm install
+   npx wrangler login
+   npx wrangler deploy
+   openssl rand -hex 24                     # an access key: keep it for the build
+   npx wrangler secret put ACCESS_KEY       # that key
+   npx wrangler secret put TURN_KEY_ID
+   npx wrangler secret put TURN_API_TOKEN
+   ```
+
+`wrangler deploy` prints the server's address, and `<address>/health` answers
+`ok`. Without the two TURN secrets calls still work, but only between networks
+that allow a direct connection.
+
+Never commit these values. The access key also ends up inside the app you build,
+so share that build only with people who may use your server.
+
+## Build Plezy for the Mac
+
+Put the server's address and the access key in `packages/watch_call/call_server.json`
+(git ignores it):
+
+```json
+{
+  "WATCH_CALL_SERVER": "https://watch-call.<you>.workers.dev",
+  "WATCH_CALL_KEY": "<the access key>"
+}
+```
+
+Then, in Plezy's main directory:
+
+```sh
+flutter build macos --release --dart-define-from-file=packages/watch_call/call_server.json
+```
+
+The first build downloads WebRTC. macOS asks for the microphone on the first call
+and for the camera when it is first turned on.
+
+## Use it
+
+Join a Watch Together room, then press the phone button in the room or at the
+top of the player. The other person gets a notice with *Join*. The panel drags to
+any corner; point at it for mute, camera, settings, size and hang up.
+
+## Sound
+
+The film and the call play from the same app to the same output device.
+macOS's own call mode is what usually spoils this: it turns down
+everything that isn't the call, and an AirPods microphone switches the AirPods
+to low-quality sound. So:
+
+| Listening on | Echo cancellation | Microphone |
+| --- | --- | --- |
+| Headphones, AirPods | WebRTC's own. macOS's call mode is off, so the film isn't touched | The Mac's or a USB one, never the AirPods' |
+| Speakers | macOS's, which hears everything the Mac plays, film included. It lowers the film a little; the lowest setting is used | The default one |
+
+Plezy notices when the output changes and switches over during the call.
+Both the mode and the microphone can be set by hand in the call's settings.
+
+### Check on a real Mac
+
+These depend on Apple's audio system and have not been tested yet. Start Plezy
+from a terminal to see the `watch_call:` lines, which say what the audio is doing.
+
+1. AirPods, film playing, start a call: the film's sound must not change, and
+   the log must say `systemVoiceProcessing=false`.
+2. In System Settings → Sound, the input in use must be the Mac's microphone.
+3. Talk while the film plays: the other side must hear you and not the film.
+4. Take the AirPods out: the log changes to `systemVoiceProcessing=true`, and
+   the other side must hear neither the film nor themselves.
+5. Put them back in: the film returns to full volume.
+
+## How it plugs into Plezy
+
+This package knows nothing about Plezy. `lib/watch_call/watch_call_bridge.dart`
+is the only place that knows both. Outside it, the hooks are:
+
+- `lib/navigation/profile_session_screen.dart`: the provider and the overlay
+- `lib/widgets/video_controls/widgets/video_controls_header.dart`: a button
+- `lib/watch_together/screens/watch_together_screen.dart`: a button
+- `pubspec.yaml`, and microphone and camera in `macos/Runner/Info.plist` and
+  the two `.entitlements` files
+
+`pubspec.lock` and the generated plugin files conflict most easily when merging
+a new Plezy release. Take Plezy's version, then run `flutter pub get`.
+
+## Tests
+
+```sh
+flutter test                  # in this directory
+cd server && npm test         # runs the real Worker locally
+```
