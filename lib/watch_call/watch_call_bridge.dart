@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:watch_call/watch_call.dart';
@@ -13,11 +15,11 @@ import '../watch_together/providers/watch_together_provider.dart';
 ChangeNotifierProxyProvider<WatchTogetherProvider, CallController> watchCallProvider({
   CallController Function()? create,
 }) => ChangeNotifierProxyProvider<WatchTogetherProvider, CallController>(
-  create: (_) =>
-      create?.call() ??
-      CallController(config: PlatformDetector.isDesktopOS() ? WatchCallConfig.fromEnvironment() : null),
+  create: (_) => create?.call() ?? CallController(config: _supportsCalls ? WatchCallConfig.fromEnvironment() : null),
   update: (_, party, call) => call!..setRoom(callRoomOf(party)),
 );
+
+bool get _supportsCalls => PlatformDetector.isDesktopOS() || (Platform.isIOS && !PlatformDetector.isAppleTV());
 
 /// The room to call in, or null outside one. A room code is only unique on its
 /// relay.

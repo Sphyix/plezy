@@ -122,11 +122,15 @@ class AudioRoute {
 
 /// The system's audio devices and its voice processing.
 abstract class CallAudio {
-  factory CallAudio() => Platform.isMacOS ? _MacCallAudio() : const _PlainCallAudio();
+  factory CallAudio() => switch (Platform.operatingSystem) {
+    'macos' => _MacCallAudio(),
+    'ios' => const _PhoneCallAudio(),
+    _ => const _PlainCallAudio(),
+  };
 
   Future<AudioDevices> devices();
 
-  /// Fires when a device comes or goes, or a default changes.
+  /// Fires when a device comes or goes, a default changes or the audio stops.
   Stream<void> get changes;
 
   /// Sets the audio engine up for [route], in a call or before one, with
@@ -177,6 +181,46 @@ class _MacCallAudio implements CallAudio {
 
   @override
   Future<String?> describe() => _methods.invokeMethod<String>('describe');
+}
+
+/// iOS picks the devices and cancels the echo itself, once it is told that the
+/// app is in a call.
+class _PhoneCallAudio extends _PlainCallAudio {
+  const _PhoneCallAudio();
+
+  static const _methods = MethodChannel('watch_call/audio');
+  static const _events = EventChannel('watch_call/audio_changes');
+
+  /// Fires when the player took the audio away.
+  @override
+  Stream<void> get changes => _events.receiveBroadcastStream();
+
+  @override
+  Future<bool> isRunning() async => await _methods.invokeMethod<bool>('isRunning') ?? false;
+
+  @override
+  Future<bool> open(AudioRoute route, MediaStreamTrack microphone, {bool start = false}) async {
+    await Helper.setAppleAudioConfiguration(
+      AppleAudioConfiguration(
+        appleAudioCategory: AppleAudioCategory.playAndRecord,
+        // The loudspeaker instead of the earpiece, unless a headset is there.
+        appleAudioCategoryOptions: {AppleAudioCategoryOption.allowBluetooth, AppleAudioCategoryOption.defaultToSpeaker},
+        appleAudioMode: AppleAudioMode.videoChat,
+      ),
+    );
+    if (start) await _methods.invokeMethod<void>('start');
+    return true;
+  }
+
+  /// Back to how Plezy sets it up for playing.
+  @override
+  Future<void> close() => Helper.setAppleAudioConfiguration(
+    AppleAudioConfiguration(
+      appleAudioCategory: AppleAudioCategory.playback,
+      appleAudioCategoryOptions: {},
+      appleAudioMode: AppleAudioMode.default_,
+    ),
+  );
 }
 
 /// Platforms without a native side yet: WebRTC's defaults.

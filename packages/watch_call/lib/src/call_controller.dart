@@ -91,6 +91,8 @@ class CallController extends ChangeNotifier {
   bool _micOn = true;
   bool _cameraOn = false;
   bool _cameraBusy = false;
+  bool _canFlipCamera = false;
+  bool _frontCamera = true;
   double _volume = 1;
   CallAudioMode _audioMode = CallAudioMode.automatic;
   String? _microphoneUid;
@@ -115,6 +117,12 @@ class CallController extends ChangeNotifier {
   bool get micOn => _micOn;
   bool get cameraOn => _cameraOn;
   bool get cameraBusy => _cameraBusy;
+
+  /// The camera is on, and there is another on the other side of the device.
+  bool get canFlipCamera => _cameraOn && _canFlipCamera;
+
+  /// The camera faces the user, who then expects to see a mirror image.
+  bool get frontCamera => _frontCamera;
 
   /// How loud the others are, 0 to 2; the movie has its own volume.
   double get volume => _volume;
@@ -385,8 +393,11 @@ class CallController extends ChangeNotifier {
     try {
       if (on) {
         final camera = await _media.openCamera();
+        final canFlip = await _media.canFlipCamera().catchError((_) => false);
         if (generation != _generation) return await camera.close();
         _local.camera = camera;
+        _frontCamera = true;
+        _canFlipCamera = canFlip;
       } else {
         final camera = _local.camera;
         _local.camera = null;
@@ -404,6 +415,27 @@ class CallController extends ChangeNotifier {
       if (generation == _generation) {
         _cameraBusy = false;
         _announce();
+      }
+    }
+  }
+
+  /// Turns to the camera on the other side of the device.
+  Future<void> flipCamera() async {
+    final camera = _local.camera;
+    if (!inCall || _cameraBusy || !canFlipCamera || camera == null) return;
+    final generation = _generation;
+    _cameraBusy = true;
+    notifyListeners();
+    try {
+      final front = await _media.flipCamera(camera.track);
+      if (generation == _generation) _frontCamera = front;
+    } catch (error) {
+      debugPrint('watch_call: could not flip the camera: $error');
+      if (generation == _generation) _error = 'The other camera didn’t open. Turn the camera off and on again.';
+    } finally {
+      if (generation == _generation) {
+        _cameraBusy = false;
+        notifyListeners();
       }
     }
   }
@@ -468,10 +500,12 @@ class CallController extends ChangeNotifier {
     try {
       final route = await _chooseRoute();
       if (generation != _generation) return;
-      if (route == _route) return notifyListeners();
+      final start = participants.any((peer) => peer.status == LinkStatus.connected);
+      final stopped = start && !await _audio.isRunning();
+      if (generation != _generation) return;
+      if (route == _route && !stopped) return notifyListeners();
       final microphone = _local.microphone;
       if (microphone == null) return;
-      final start = participants.any((peer) => peer.status == LinkStatus.connected);
       final asChosen = await _audio.open(route, microphone.track, start: start);
       if (generation != _generation) return;
       _route = route;

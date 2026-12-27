@@ -155,6 +155,16 @@ void main() {
     expect(ben.audio.opened, hasLength(1));
   });
 
+  test('audio that something else stops during the call is started again', () async {
+    final (anna, _) = await inCall();
+    anna.audio.running = false;
+    anna.audio.change(anna.audio.current);
+    await until(() => anna.audio.running, 'the audio to come back');
+    expect(anna.audio.opened, hasLength(2));
+    expect(anna.audio.opened.last.$1, anna.audio.opened.first.$1);
+    expect(anna.controller.error, isNull);
+  });
+
   test('a microphone that doesn’t open is replaced by the system’s, and the user is told', () async {
     final (anna, _) = await inCall();
     anna.audio.opensChoice = false;
@@ -183,6 +193,24 @@ void main() {
     await until(() => anna.connection.sent('video') == null && !ben.other.cameraOn);
     expect((anna.media.cameras.single.stream as FakeStream).disposed, isTrue);
     expect(anna.connection.offers + ben.connection.offers, 1);
+  });
+
+  test('the camera flips where there are two, on the same track, and starts at the front', () async {
+    final (anna, ben) = await inCall();
+    await ben.controller.setCamera(true);
+    expect(ben.controller.canFlipCamera, isFalse);
+
+    anna.media.hasTwoCameras = true;
+    expect(anna.controller.canFlipCamera, isFalse, reason: 'the camera is off');
+    await anna.controller.setCamera(true);
+    expect((anna.controller.canFlipCamera, anna.controller.frontCamera), (true, true));
+    final track = anna.connection.sent('video');
+    await anna.controller.flipCamera();
+    expect(anna.controller.frontCamera, isFalse);
+    expect(anna.connection.sent('video'), same(track));
+    await anna.controller.setCamera(false);
+    await anna.controller.setCamera(true);
+    expect(anna.controller.frontCamera, isTrue);
   });
 
   test('muting shows on the other side', () async {

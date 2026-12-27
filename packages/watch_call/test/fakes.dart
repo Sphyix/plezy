@@ -161,6 +161,15 @@ class FakeMedia implements CallMedia {
     return capture;
   }
 
+  bool hasTwoCameras = false;
+  bool front = true;
+
+  @override
+  Future<bool> canFlipCamera() async => hasTwoCameras;
+
+  @override
+  Future<bool> flipCamera(MediaStreamTrack camera) async => front = !front;
+
   @override
   Future<void> setVolume(MediaStreamTrack remoteAudio, double volume) async => volumes.add(volume);
 }

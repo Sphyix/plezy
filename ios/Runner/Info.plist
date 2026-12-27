@@ -64,8 +64,10 @@
 	<string>Plezy uses location access when iOS requires it to detect your local network and connect to your media servers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Plezy needs photo library access so you can choose images to upload as media artwork.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone is used for calls in Watch Together.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera is used to scan QR codes for Companion Remote pairing.</string>
+	<string>Camera is used to scan QR codes for Companion Remote pairing, and for calls in Watch Together.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIFileSharingEnabled</key>

@@ -1,7 +1,7 @@
 # watch_call
 
 Voice and video calls for the people in a Watch Together room, inside Plezy.
-Built for two people on Macs; the room allows four.
+Built for two people, on Macs or an iPhone; the room allows four.
 
 - The call goes straight between the two apps (WebRTC), encrypted. When their
   networks don't allow that, it goes through Cloudflare's TURN relay, still
@@ -59,11 +59,21 @@ flutter build macos --release --dart-define-from-file=packages/watch_call/call_s
 The first build downloads WebRTC. macOS asks for the microphone on the first call
 and for the camera when it is first turned on.
 
+## Build Plezy for the iPhone
+
+```sh
+flutter build ios --release --dart-define-from-file=packages/watch_call/call_server.json
+```
+
+Signing needs your own team and bundle ID in Xcode. With a free Apple account
+the app stops opening after 7 days and has to be installed again.
+
 ## Use it
 
 Join a Watch Together room, then press the phone button in the room or at the
 top of the player. The other person gets a notice with *Join*. The panel drags to
-any corner; point at it for mute, camera, settings, size and hang up.
+any corner; point at it, or tap it on a phone, for mute, camera, settings, size and
+hang up. A phone starts with its front camera and has a button to flip it.
 
 ## Sound
 
@@ -99,6 +109,17 @@ WebRTC's audio engine needs help with this, which `WatchCallPlugin.swift` gives:
 - The engine sometimes goes back to the system's microphone by itself, so Plezy
   checks which one is in use. If the chosen one won't open, the call uses the
   system's and says so.
+
+### On the iPhone
+
+iOS's own call mode cancels the echo. An app has one audio session there, and
+Plezy's player sets it to playback only when a film opens, which ends the call's
+microphone. The iPhone's `WatchCallPlugin.swift` looks once a second during a
+call, and the call then sets the session up again and restarts its audio.
+
+Tried between a MacBook on its speakers and an iPhone: sound both ways, also
+when the call starts before the film. Not tried yet: headphones on the iPhone,
+and calls through the TURN relay.
 
 ### Check on a real Mac
 
@@ -141,8 +162,8 @@ is the only place that knows both. Outside it, the hooks are:
 - `lib/navigation/profile_session_screen.dart`: the provider and the overlay
 - `lib/widgets/video_controls/widgets/video_controls_header.dart`: a button
 - `lib/watch_together/screens/watch_together_screen.dart`: a button
-- `pubspec.yaml`, and microphone and camera in `macos/Runner/Info.plist` and
-  the two `.entitlements` files
+- `pubspec.yaml`, and microphone and camera in `macos/Runner/Info.plist`, its
+  two `.entitlements` files and `ios/Runner/Info.plist`
 
 `pubspec.lock` and the generated plugin files conflict most easily when merging
 a new Plezy release. Take Plezy's version, then run `flutter pub get`.

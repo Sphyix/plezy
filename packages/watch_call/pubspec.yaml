@@ -22,5 +22,7 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      ios:
+        pluginClass: WatchCallPlugin
       macos:
         pluginClass: WatchCallPlugin

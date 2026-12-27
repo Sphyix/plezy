@@ -15,10 +15,13 @@ class ShownController extends CallController {
   bool available = true;
   bool joined = false;
   AudioRoute? route;
+  bool twoCameras = false;
   int joins = 0;
 
   @override
   AudioRoute? get audioRoute => route;
+  @override
+  bool get canFlipCamera => twoCameras;
   @override
   bool get isAvailable => available;
   @override
@@ -107,6 +110,18 @@ void main() {
     expect(find.text('Call volume'), findsOneWidget);
     expect(find.text('Headphones'), findsNothing);
   });
+
+  testWidgets('the flip button shows only with a second camera, and the controls still fit', (tester) async {
+    await pump(tester);
+    await controller.join();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Flip camera'), findsNothing);
+    controller.twoCameras = true;
+    controller.clearError();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Flip camera'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('nothing in the call takes keyboard focus from the player', (tester) async {
     await pump(tester);

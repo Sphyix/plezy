@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 import 'package:material_symbols_icons/symbols.dart';
@@ -186,7 +187,8 @@ class _ErrorNotice extends StatelessWidget {
 }
 
 /// The running call: videos, or names while no camera is on, with the
-/// controls under them while the pointer is over it.
+/// controls under them while the pointer is over it. On a touch screen a tap
+/// hides them and brings them back.
 class CallPanel extends StatefulWidget {
   const CallPanel({super.key, required this.controller, required this.maxWidth, required this.maxHeight});
 
@@ -203,7 +205,13 @@ class _CallPanelState extends State<CallPanel> {
 
   int _size = 0;
   bool _hovered = false;
+  bool _tappedAway = false;
   bool _settingsOpen = false;
+
+  static bool get _touch => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => true,
+    _ => false,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -212,48 +220,56 @@ class _CallPanelState extends State<CallPanel> {
     final preview = controller.cameraOn ? controller.localStream : null;
     final anyVideo = preview != null || participants.any((p) => p.cameraOn && p.stream != null);
     // Alone, the user is waiting or has something to set up.
-    final showControls = _hovered || _settingsOpen || participants.isEmpty || controller.error != null;
+    final showControls =
+        _hovered || (_touch && !_tappedAway) || _settingsOpen || participants.isEmpty || controller.error != null;
     final width = anyVideo ? _widths[_size] : _widths.first;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Material(
-        color: _surface,
-        elevation: 8,
-        borderRadius: _radius,
-        clipBehavior: Clip.antiAlias,
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: width.clamp(0, widget.maxWidth.clamp(0, double.infinity)).toDouble(),
-              maxHeight: widget.maxHeight.clamp(0, double.infinity).toDouble(),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (participants.isEmpty) _Waiting(controller: controller, preview: preview),
-                  for (final (index, peer) in participants.indexed)
-                    if (anyVideo)
-                      _VideoTile(peer: peer, preview: index == 0 ? preview : null)
-                    else
-                      _VoiceTile(peer: peer),
-                  if (controller.error case final error?)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Text(error, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
-                    ),
-                  if (showControls)
-                    _Controls(
-                      controller: controller,
-                      settingsOpen: _settingsOpen,
-                      onToggleSettings: () => setState(() => _settingsOpen = !_settingsOpen),
-                      onResize: anyVideo ? () => setState(() => _size = (_size + 1) % _widths.length) : null,
-                    ),
-                  if (_settingsOpen) _Settings(controller: controller),
-                ],
+      child: GestureDetector(
+        onTap: _touch ? () => setState(() => _tappedAway = !_tappedAway) : null,
+        child: Material(
+          color: _surface,
+          elevation: 8,
+          borderRadius: _radius,
+          clipBehavior: Clip.antiAlias,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOutCubic,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: width.clamp(0, widget.maxWidth.clamp(0, double.infinity)).toDouble(),
+                maxHeight: widget.maxHeight.clamp(0, double.infinity).toDouble(),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (participants.isEmpty) _Waiting(controller: controller, preview: preview),
+                    for (final (index, peer) in participants.indexed)
+                      if (anyVideo)
+                        _VideoTile(
+                          peer: peer,
+                          preview: index == 0 ? preview : null,
+                          mirrorPreview: controller.frontCamera,
+                        )
+                      else
+                        _VoiceTile(peer: peer),
+                    if (controller.error case final error?)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Text(error, style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                      ),
+                    if (showControls)
+                      _Controls(
+                        controller: controller,
+                        settingsOpen: _settingsOpen,
+                        onToggleSettings: () => setState(() => _settingsOpen = !_settingsOpen),
+                        onResize: anyVideo ? () => setState(() => _size = (_size + 1) % _widths.length) : null,
+                      ),
+                    if (_settingsOpen) _Settings(controller: controller),
+                  ],
+                ),
               ),
             ),
           ),
@@ -275,7 +291,7 @@ class _Waiting extends StatelessWidget {
       if (preview case final preview?)
         AspectRatio(
           aspectRatio: 16 / 9,
-          child: StreamView(stream: preview, mirror: true),
+          child: StreamView(stream: preview, mirror: controller.frontCamera),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
@@ -307,12 +323,13 @@ class _VoiceTile extends StatelessWidget {
 }
 
 class _VideoTile extends StatelessWidget {
-  const _VideoTile({required this.peer, required this.preview});
+  const _VideoTile({required this.peer, required this.preview, required this.mirrorPreview});
 
   final CallPeer peer;
 
   /// This user's own camera, in the corner.
   final MediaStream? preview;
+  final bool mirrorPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +356,7 @@ class _VideoTile extends StatelessWidget {
                   heightFactor: 0.28,
                   child: ClipRRect(
                     borderRadius: const BorderRadius.all(Radius.circular(8)),
-                    child: StreamView(stream: preview, mirror: true),
+                    child: StreamView(stream: preview, mirror: mirrorPreview),
                   ),
                 ),
               ),
@@ -435,8 +452,9 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(8),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    // A phone's bigger buttons don't fit in one row of the small panel.
+    child: Wrap(
+      alignment: WrapAlignment.center,
       children: [
         _RoundButton(
           icon: controller.micOn ? Symbols.mic_rounded : Symbols.mic_off_rounded,
@@ -451,6 +469,12 @@ class _Controls extends StatelessWidget {
               ? () => unawaited(controller.setCamera(!controller.cameraOn))
               : null,
         ),
+        if (controller.canFlipCamera)
+          _RoundButton(
+            icon: Symbols.flip_camera_ios_rounded,
+            label: 'Flip camera',
+            onPressed: controller.cameraBusy ? null : () => unawaited(controller.flipCamera()),
+          ),
         _RoundButton(
           icon: Symbols.tune_rounded,
           label: 'Call settings',
