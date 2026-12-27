@@ -100,24 +100,24 @@ void main() {
     expect(anna.connection.offers + ben.connection.offers, 1);
   });
 
-  test('on AirPods the call opens the system’s microphone, without the system’s voice processing', () async {
+  test('on AirPods the call opens their microphone, with the system’s voice processing', () async {
     final anna = Person(server, 'Anna');
     await until(() => anna.controller.status == SignalingStatus.connected);
     anna.audio.beforeOpen = () async => expect(anna.controller.inCall, isFalse, reason: 'nothing is sent yet');
     await anna.controller.join();
     expect(anna.controller.error, isNull);
     final (route, track) = anna.audio.opened.single;
-    expect(route.headphones, isTrue);
+    expect(route.headphones, isFalse);
     expect(route.microphone?.uid, 'pods-in');
     expect(track, same(anna.media.microphones.single.track));
   });
 
-  test('taking the AirPods out moves the call to echo cancellation, muted still', () async {
+  test('taking the AirPods out moves the call to the Mac’s devices, muted still', () async {
     final (anna, _) = await inCall();
     anna.controller.setMic(false);
     anna.audio.change(onSpeakers);
     await until(() => anna.audio.opened.length == 2, 'the audio to switch');
-    expect([for (final (route, _) in anna.audio.opened) route.headphones], [true, false]);
+    expect([for (final (route, _) in anna.audio.opened) route.output?.uid], ['pods-out', 'mac-out']);
     final microphone = anna.media.microphones.single;
     expect(anna.audio.opened.last.$2, same(microphone.track));
     expect(anna.connection.sent('audio'), same(microphone.track));
@@ -132,7 +132,7 @@ void main() {
   test('a failed switch says so, and the next one recovers', () async {
     final (anna, _) = await inCall();
     anna.audio.beforeOpen = () async => throw 'engine_failed';
-    anna.controller.setAudioMode(CallAudioMode.speakers);
+    anna.controller.setMicrophone('mac-mic');
     await until(() => anna.controller.error != null, 'the failure to show');
     expect(anna.controller.inCall, isTrue);
     expect(anna.controller.audioRoute, isNull);
@@ -140,7 +140,7 @@ void main() {
     anna.audio.beforeOpen = null;
     anna.audio.change(anna.audio.current);
     await until(() => anna.controller.audioRoute != null, 'the audio to come back');
-    expect(anna.controller.audioRoute!.headphones, isFalse);
+    expect(anna.controller.audioRoute!.microphone?.uid, 'mac-mic');
     expect(anna.controller.error, isNull);
   });
 

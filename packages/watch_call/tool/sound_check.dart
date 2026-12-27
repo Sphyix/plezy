@@ -25,6 +25,10 @@ void log(String text) {
 final instruction = ValueNotifier<String>('Press Start. Allow the microphone if macOS asks.');
 final running = ValueNotifier<bool>(false);
 
+/// Set with CHECK_AUTOSTART=silent: a film without sound, and only the
+/// automatic mode, for running it over and over.
+final silent = Platform.environment['CHECK_AUTOSTART'] == 'silent';
+
 /// Six notes a second at -20 dBFS: like a film, never steady enough for noise
 /// suppression to take it for noise.
 Future<File> writeFilm(int seconds) async {
@@ -35,7 +39,9 @@ Future<File> writeFilm(int seconds) async {
   for (var i = 0; i < samples.length; i++) {
     if (i % (rate ~/ 6) == 0) tone = 200 + random.nextDouble() * 1800;
     final fade = min(1.0, (i % (rate ~/ 6)) / 400);
-    samples[i] = (32767 * 0.1 * fade * (sin(2 * pi * tone * i / rate) + 0.5 * sin(4 * pi * tone * i / rate))).round();
+    samples[i] =
+        (32767 * (silent ? 0 : 0.1) * fade * (sin(2 * pi * tone * i / rate) + 0.5 * sin(4 * pi * tone * i / rate)))
+            .round();
   }
   final header = ByteData(44);
   void ascii(int at, String s) => [for (var i = 0; i < 4; i++) header.setUint8(at + i, s.codeUnitAt(i))];
@@ -134,7 +140,7 @@ Future<void> check() async {
     await seconds(8);
     player.kill();
 
-    for (final mode in CallAudioMode.values) {
+    for (final mode in silent || anna.audioRoute!.bluetooth ? [CallAudioMode.automatic] : CallAudioMode.values) {
       anna.setAudioMode(mode);
       instruction.value = '${mode.name}: please stay quiet.';
       await seconds(4);
@@ -178,7 +184,7 @@ void main() {
   final environment = Platform.environment;
   if (environment['CHECK_STEPS'] case final steps?) {
     unawaited(runSteps(steps, log, (connection, time) => levelDuring(time, connection)).then((_) => exit(0)));
-  } else if (environment['CHECK_AUTOSTART'] == '1') {
+  } else if (environment.containsKey('CHECK_AUTOSTART')) {
     unawaited(check().then((_) => exit(0)));
   }
   runApp(

@@ -73,17 +73,18 @@ everything that isn't the call. So:
 
 | Listening on | Echo cancellation | Microphone |
 | --- | --- | --- |
-| Headphones, AirPods | WebRTC's own. macOS's call mode is off, so the film isn't touched | The system's, normally the AirPods' own |
+| Wired headphones | WebRTC's own. macOS's call mode is off, so the film isn't touched | The system's |
 | Speakers | macOS's, which hears everything the Mac plays, film included. It lowers the film a little; the lowest setting is used | The system's |
+| AirPods, anything Bluetooth | macOS's | The system's, normally the AirPods' own |
 
-Plezy notices when the output changes and switches over during the call.
-Both the mode and the microphone can be set by hand in the call's settings.
+Plezy notices when the output changes and switches over during the call. The
+microphone can be set by hand in the call's settings, and without Bluetooth the
+mode too.
 
-The AirPods' microphone puts the AirPods in their call mode, as in any call app,
-and the film plays in that quality too. Choosing the Mac's microphone in the
-call's settings avoids that, apart from a short gap when the call starts. But
-after a change from speakers to headphones that microphone records nothing in
-most cases (10 of 11 tests), and Plezy doesn't notice. This isn't solved.
+AirPods go into their call mode, as in any call app, and the film plays in that
+quality. WebRTC's own echo cancellation can't be used with them: they change
+their sound format as the call starts, WebRTC restarts its engine for that, and
+the microphone then often records nothing.
 
 WebRTC's audio engine needs help with this, which `WatchCallPlugin.swift` gives:
 
@@ -100,25 +101,26 @@ WebRTC's audio engine needs help with this, which `WatchCallPlugin.swift` gives:
 
 `tool/sound_check.sh` builds a small app that calls itself, plays notes in place
 of a film and measures what the microphone sends in each mode. Run it once with
-AirPods and once on the speakers. In *speakers* mode "film playing" should be
-close to "quiet room". It needs no server, and no second person. A line with
+AirPods and once on the speakers. Where macOS cancels the echo, "film playing"
+should be close to "quiet room", and "talking over film" far above both. It needs no server, and no second person. A line with
 `FAILED` means the audio didn't run, and the levels after it mean nothing.
 
 `tool/engine_steps.dart` switches modes and microphones without playing
 anything. On a MacBook's own speakers and microphone, switching both ways and
-hanging up in between works. So does it with AirPods and their own microphone,
-in both modes.
+hanging up in between works. For AirPods, open the built app with
+`--env CHECK_AUTOSTART=silent` several times: it makes the whole call without a
+sound, and catches a microphone that only sometimes stays silent.
 
 Then with Plezy itself. These depend on Apple's audio system and have not been tested yet. Start Plezy
 from a terminal to see the `watch_call:` lines, which say what the audio is doing.
 
 1. AirPods, film playing, start a call: the film goes to call quality but must
-   stay clear and as loud, and the log must say `systemVoiceProcessing=false`.
+   stay clear, and the log must say `systemVoiceProcessing=true`.
 2. The log must name the AirPods as `input`.
 3. Talk while the film plays: the other side must hear you and not the film.
-4. Take the AirPods out: the log changes to `systemVoiceProcessing=true`, and
-   the other side must hear neither the film nor themselves.
-5. Put them back in: the film returns to full volume.
+4. Take the AirPods out: the log names the Mac's microphone, and the other side
+   must hear neither the film nor themselves.
+5. Put them back in: the log names the AirPods again, and the call goes on.
 
 ## How it plugs into Plezy
 

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:watch_call/src/signaling.dart';
+import 'package:watch_call/src/audio_route.dart';
 import 'package:watch_call/watch_call.dart';
 
 import 'call_controller_test.dart' show onAirPods;
@@ -13,8 +14,11 @@ class ShownController extends CallController {
 
   bool available = true;
   bool joined = false;
+  AudioRoute? route;
   int joins = 0;
 
+  @override
+  AudioRoute? get audioRoute => route;
   @override
   bool get isAvailable => available;
   @override
@@ -91,6 +95,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.audioMode, CallAudioMode.headphones);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with AirPods there is no mode to choose', (tester) async {
+    await pump(tester);
+    controller.route = AudioRoute.choose(onAirPods);
+    await controller.join();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Call settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Call volume'), findsOneWidget);
+    expect(find.text('Headphones'), findsNothing);
   });
 
   testWidgets('nothing in the call takes keyboard focus from the player', (tester) async {

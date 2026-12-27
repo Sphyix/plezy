@@ -7,10 +7,15 @@ const airPods = AudioDevice(uid: 'pods-out', name: 'AirPods Pro', transport: 'bl
 const macSpeakers = AudioDevice(uid: 'mac-out', name: 'MacBook Pro Speakers', transport: 'builtIn');
 
 void main() {
-  test('AirPods: headphones, with the system’s microphone, which is the AirPods’ own', () {
-    final route = AudioRoute.choose(const AudioDevices(inputs: [airPodsMic, macMic], output: airPods));
-    expect(route.headphones, isTrue);
-    expect(route.microphone?.uid, 'pods-in');
+  test('AirPods: their own microphone, and always the system’s voice processing', () {
+    const devices = AudioDevices(inputs: [airPodsMic, macMic], output: airPods);
+    for (final mode in CallAudioMode.values) {
+      final route = AudioRoute.choose(devices, mode: mode);
+      expect(route.headphones, isFalse, reason: mode.name);
+      expect(route.bluetooth, isTrue);
+      expect(route.microphone?.uid, 'pods-in');
+    }
+    expect(AudioRoute.choose(devices, microphoneUid: 'mac-mic').headphones, isFalse);
   });
 
   test('speakers cancel echo, and the default microphone stays', () {
@@ -27,6 +32,8 @@ void main() {
     );
     const jack = AudioDevice(uid: 'jack', name: 'External Headphones', transport: 'builtIn');
     expect(AudioRoute.outputIsHeadphones(const AudioDevices(inputs: [], output: jack)), isTrue);
+    final route = AudioRoute.choose(const AudioDevices(inputs: [macMic], output: jack));
+    expect((route.headphones, route.bluetooth), (true, false));
   });
 
   test('a display’s speakers and an unknown output count as speakers', () {

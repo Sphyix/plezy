@@ -515,13 +515,15 @@ class _Settings extends StatelessWidget {
         children: [
           const _Heading('Call volume'),
           Slider(value: controller.volume, max: 2, onChanged: controller.setVolume),
-          const _Heading('I’m listening on'),
-          for (final (mode, label) in [
-            (CallAudioMode.automatic, automaticMode),
-            (CallAudioMode.headphones, 'Headphones'),
-            (CallAudioMode.speakers, 'Speakers (cancels echo)'),
-          ])
-            _Choice(label: label, selected: controller.audioMode == mode, onTap: () => controller.setAudioMode(mode)),
+          if (!(route?.bluetooth ?? false)) ...[
+            const _Heading('I’m listening on'),
+            for (final (mode, label) in [
+              (CallAudioMode.automatic, automaticMode),
+              (CallAudioMode.headphones, 'Headphones'),
+              (CallAudioMode.speakers, 'Speakers (cancels echo)'),
+            ])
+              _Choice(label: label, selected: controller.audioMode == mode, onTap: () => controller.setAudioMode(mode)),
+          ],
           if (controller.microphones.isNotEmpty) ...[
             const _Heading('Microphone'),
             _Choice(
@@ -531,7 +533,7 @@ class _Settings extends StatelessWidget {
             ),
             for (final device in controller.microphones)
               _Choice(
-                label: device.transport == 'bluetooth' ? '${device.name} (lowers movie quality)' : device.name,
+                label: device.name,
                 selected: controller.microphoneUid == device.uid,
                 onTap: () => controller.setMicrophone(device.uid),
               ),

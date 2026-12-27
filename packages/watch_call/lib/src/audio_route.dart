@@ -7,11 +7,11 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 /// How the call keeps the speakers' sound out of the microphone.
 enum CallAudioMode {
-  /// Headphones or speakers, by the output in use.
+  /// Headphones or speakers, by the devices in use.
   automatic,
 
   /// Nothing reaches the microphone, so the voice is cleaned up by WebRTC
-  /// alone and macOS leaves the movie untouched.
+  /// alone and macOS leaves the movie untouched. Not with Bluetooth.
   headphones,
 
   /// macOS's voice processing removes from the microphone what the speakers
@@ -62,15 +62,20 @@ class AudioRoute {
     AudioDevices devices, {
     CallAudioMode mode = CallAudioMode.automatic,
     String? microphoneUid,
-  }) => AudioRoute(
-    headphones: switch (mode) {
-      CallAudioMode.headphones => true,
-      CallAudioMode.speakers => false,
-      CallAudioMode.automatic => outputIsHeadphones(devices),
-    },
-    microphone: _microphone(devices, microphoneUid),
-    output: devices.output,
-  );
+  }) {
+    final (microphone, output) = (_microphone(devices, microphoneUid), devices.output);
+    return AudioRoute(
+      headphones:
+          !_isBluetooth(microphone, output) &&
+          switch (mode) {
+            CallAudioMode.headphones => true,
+            CallAudioMode.speakers => false,
+            CallAudioMode.automatic => outputIsHeadphones(devices),
+          },
+      microphone: microphone,
+      output: output,
+    );
+  }
 
   final bool headphones;
 
@@ -80,20 +85,26 @@ class AudioRoute {
   /// A new output needs the engine set up again, whatever it is.
   final AudioDevice? output;
 
+  /// The mode makes no difference with Bluetooth, which always gets the
+  /// system's voice processing: a headset changes its sound format as a call
+  /// starts, WebRTC restarts the engine for that, and without voice
+  /// processing the microphone often records nothing from then on.
+  bool get bluetooth => _isBluetooth(microphone, output);
+
+  static bool _isBluetooth(AudioDevice? microphone, AudioDevice? output) =>
+      microphone?.transport == 'bluetooth' || output?.transport == 'bluetooth';
+
   static final _headphoneName = RegExp('head(phone|set)|earphone|ear ?buds|air ?pods', caseSensitive: false);
 
-  /// A Bluetooth output counts as headphones; only the user can tell a
-  /// Bluetooth speaker apart. Anything unknown counts as speakers, where a
-  /// wrong guess costs a slightly quieter movie instead of an echo.
+  /// Anything unknown counts as speakers, where a wrong guess costs a slightly
+  /// quieter movie instead of an echo.
   static bool outputIsHeadphones(AudioDevices devices) {
     final output = devices.output;
     if (output == null) return false;
-    return devices.outputIsHeadphoneJack || output.transport == 'bluetooth' || _headphoneName.hasMatch(output.name);
+    return devices.outputIsHeadphoneJack || _headphoneName.hasMatch(output.name);
   }
 
-  /// The user's choice, else the system's. A Bluetooth headset's microphone
-  /// puts the headset in its call mode, for the movie too; another microphone
-  /// next to it often records nothing after a change of mode.
+  /// The user's choice, else the system's.
   static AudioDevice? _microphone(AudioDevices devices, String? chosenUid) =>
       devices.inputs.where((d) => d.uid == chosenUid).firstOrNull ??
       devices.inputs.where((d) => d.isDefault).firstOrNull;
