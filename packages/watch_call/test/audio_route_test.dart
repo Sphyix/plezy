@@ -7,10 +7,10 @@ const airPods = AudioDevice(uid: 'pods-out', name: 'AirPods Pro', transport: 'bl
 const macSpeakers = AudioDevice(uid: 'mac-out', name: 'MacBook Pro Speakers', transport: 'builtIn');
 
 void main() {
-  test('AirPods: headphones, with the Mac’s microphone though macOS made the AirPods’ the default', () {
+  test('AirPods: headphones, with the system’s microphone, which is the AirPods’ own', () {
     final route = AudioRoute.choose(const AudioDevices(inputs: [airPodsMic, macMic], output: airPods));
     expect(route.headphones, isTrue);
-    expect(route.microphone?.uid, 'mac-mic');
+    expect(route.microphone?.uid, 'pods-in');
   });
 
   test('speakers cancel echo, and the default microphone stays', () {
@@ -37,15 +37,13 @@ void main() {
 
   test('the user’s choices win, until the chosen microphone is gone', () {
     const devices = AudioDevices(inputs: [airPodsMic, macMic], output: airPods);
-    final chosen = AudioRoute.choose(devices, mode: CallAudioMode.speakers, microphoneUid: 'pods-in');
+    final chosen = AudioRoute.choose(devices, mode: CallAudioMode.speakers, microphoneUid: 'mac-mic');
     expect(chosen.headphones, isFalse);
-    expect(chosen.microphone?.uid, 'pods-in');
-    expect(AudioRoute.choose(devices, microphoneUid: 'unplugged').microphone?.uid, 'mac-mic');
+    expect(chosen.microphone?.uid, 'mac-mic');
+    expect(AudioRoute.choose(devices, microphoneUid: 'unplugged').microphone?.uid, 'pods-in');
   });
 
-  test('a Bluetooth microphone is used when it is the only real one', () {
-    const phone = AudioDevice(uid: 'phone', name: 'iPhone Microphone', transport: 'continuity');
-    final route = AudioRoute.choose(const AudioDevices(inputs: [phone, airPodsMic], output: airPods));
-    expect(route.microphone?.uid, 'pods-in');
+  test('without a default microphone the choice is left to the system', () {
+    expect(AudioRoute.choose(const AudioDevices(inputs: [macMic], output: airPods)).microphone, isNull);
   });
 }

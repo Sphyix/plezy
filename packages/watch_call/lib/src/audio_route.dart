@@ -91,18 +91,12 @@ class AudioRoute {
     return devices.outputIsHeadphoneJack || output.transport == 'bluetooth' || _headphoneName.hasMatch(output.name);
   }
 
-  /// The user's choice, else the system's, except a Bluetooth headset's: its
-  /// microphone switches the headset to telephone quality, for the movie too.
-  static AudioDevice? _microphone(AudioDevices devices, String? chosenUid) {
-    final inputs = devices.inputs;
-    final chosen = inputs.where((d) => d.uid == chosenUid).firstOrNull;
-    if (chosen != null) return chosen;
-    final system = inputs.where((d) => d.isDefault).firstOrNull;
-    if (system != null && system.transport != 'bluetooth') return system;
-    return inputs.where((d) => d.transport == 'builtIn').firstOrNull ??
-        inputs.where((d) => d.transport == 'usb').firstOrNull ??
-        system;
-  }
+  /// The user's choice, else the system's. A Bluetooth headset's microphone
+  /// puts the headset in its call mode, for the movie too; another microphone
+  /// next to it often records nothing after a change of mode.
+  static AudioDevice? _microphone(AudioDevices devices, String? chosenUid) =>
+      devices.inputs.where((d) => d.uid == chosenUid).firstOrNull ??
+      devices.inputs.where((d) => d.isDefault).firstOrNull;
 
   @override
   bool operator ==(Object other) =>

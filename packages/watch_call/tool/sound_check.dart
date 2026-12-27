@@ -146,7 +146,10 @@ Future<void> check() async {
         log('FAILED: ${mode.name}: the audio engine is not running');
         continue;
       }
-      log('${mode.name} quiet room: ${await levelDuring(3)}');
+      final quiet = await levelDuring(3);
+      log('${mode.name} quiet room: $quiet');
+      // Even a quiet room makes a real microphone move a little.
+      if (!quiet.endsWith('dBFS')) log('FAILED: ${mode.name}: the microphone records nothing');
       player = await play(film);
       await seconds(3);
       log('${mode.name} film playing: ${await levelDuring(5)}');

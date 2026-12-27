@@ -100,7 +100,7 @@ void main() {
     expect(anna.connection.offers + ben.connection.offers, 1);
   });
 
-  test('on AirPods the call opens the Mac’s microphone, without the system’s voice processing', () async {
+  test('on AirPods the call opens the system’s microphone, without the system’s voice processing', () async {
     final anna = Person(server, 'Anna');
     await until(() => anna.controller.status == SignalingStatus.connected);
     anna.audio.beforeOpen = () async => expect(anna.controller.inCall, isFalse, reason: 'nothing is sent yet');
@@ -108,7 +108,7 @@ void main() {
     expect(anna.controller.error, isNull);
     final (route, track) = anna.audio.opened.single;
     expect(route.headphones, isTrue);
-    expect(route.microphone?.uid, 'mac-mic');
+    expect(route.microphone?.uid, 'pods-in');
     expect(track, same(anna.media.microphones.single.track));
   });
 
@@ -158,7 +158,7 @@ void main() {
   test('a microphone that doesn’t open is replaced by the system’s, and the user is told', () async {
     final (anna, _) = await inCall();
     anna.audio.opensChoice = false;
-    anna.controller.setMicrophone('pods-in');
+    anna.controller.setMicrophone('mac-mic');
     await until(() => anna.controller.error != null, 'the message to show');
     expect(anna.controller.error, contains('the system’s'));
     expect(anna.controller.inCall, isTrue);
