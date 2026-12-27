@@ -71,17 +71,19 @@ public final class WatchCallPlugin: NSObject, FlutterPlugin, FlutterStreamHandle
       var opened = false
       var usesChoice = true
       let engine = CallEngine(module: module, track: track.audioTrack)
-      if let microphone, microphone != AudioHardware.defaultInputUID() {
-        // The engine sometimes drops the choice while macOS still announces a
-        // new device; by the second time it has.
+      // While macOS still announces the last change, the engine sometimes stops
+      // right after its start or drops the microphone. The next try finds the
+      // devices settled.
+      func attempt(_ microphone: String?) {
         for _ in 0..<2 where !opened {
           opened = switchEngine(engine, voiceProcessing: voiceProcessing, microphone: microphone, start: start)
         }
+      }
+      if let microphone, microphone != AudioHardware.defaultInputUID() {
+        attempt(microphone)
         usesChoice = opened
       }
-      if !opened {
-        opened = switchEngine(engine, voiceProcessing: voiceProcessing, microphone: nil, start: start)
-      }
+      attempt(nil)
       if !opened { stop(module) }
       DispatchQueue.main.async {
         result(

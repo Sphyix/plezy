@@ -116,7 +116,11 @@ sound, and catches a microphone that only sometimes stays silent.
 
 Measured with AirPods Pro on a MacBook Pro, in what the microphone sends: quiet
 room -84 dBFS, film playing -81, talking over the film -13. The other side hears
-the voice and not the film. The speakers haven't been measured in a quiet room.
+the voice and not the film.
+
+On the MacBook's speakers at normal volume the microphone picks the film up at
+about -31 dBFS, and macOS brings that down to between -43 and -51, the level of
+the room itself. Talking over the film hasn't been measured there.
 
 Then with Plezy itself. These depend on Apple's audio system and have not been tested yet. Start Plezy
 from a terminal to see the `watch_call:` lines, which say what the audio is doing.
