@@ -86,6 +86,9 @@ quality. WebRTC's own echo cancellation can't be used with them: they change
 their sound format as the call starts, WebRTC restarts its engine for that, and
 the microphone then often records nothing.
 
+While AirPods change to call mode, as a call starts, all sound stops for a few
+seconds and then comes back. That is expected.
+
 WebRTC's audio engine needs help with this, which `WatchCallPlugin.swift` gives:
 
 - Each change sets the engine up from nothing. WebRTC changes a running one, and
@@ -111,11 +114,15 @@ hanging up in between works. For AirPods, open the built app with
 `--env CHECK_AUTOSTART=silent` several times: it makes the whole call without a
 sound, and catches a microphone that only sometimes stays silent.
 
+Measured with AirPods Pro on a MacBook Pro, in what the microphone sends: quiet
+room -84 dBFS, film playing -81, talking over the film -13. The other side hears
+the voice and not the film. The speakers haven't been measured in a quiet room.
+
 Then with Plezy itself. These depend on Apple's audio system and have not been tested yet. Start Plezy
 from a terminal to see the `watch_call:` lines, which say what the audio is doing.
 
-1. AirPods, film playing, start a call: the film goes to call quality but must
-   stay clear, and the log must say `systemVoiceProcessing=true`.
+1. AirPods, film playing, start a call: the film stops for a few seconds and
+   comes back in call quality, but clear, and the log must say `systemVoiceProcessing=true`.
 2. The log must name the AirPods as `input`.
 3. Talk while the film plays: the other side must hear you and not the film.
 4. Take the AirPods out: the log names the Mac's microphone, and the other side
